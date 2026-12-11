@@ -24,3 +24,11 @@ export type Folder = { id: string; name: string; color: string; ownerId: string 
 export type Subject = { id: string; folderId: string; name: string }
 
 export type FolderRole = { isOwner: boolean; canCreate: boolean }
+
+export type Result = 'correct' | 'partial' | 'wrong'
+
+export const RESULT_LABELS: Record<Result, string> = {
+  correct: 'Acertei',
+  partial: 'Parcialmente',
+  wrong: 'Errei',
+}

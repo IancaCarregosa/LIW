@@ -13,6 +13,7 @@ const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'))
 const FolderPage = lazy(() => import('@/features/folders/FolderPage'))
 const CardFormPage = lazy(() => import('@/features/cards/CardFormPage'))
 const ImportPage = lazy(() => import('@/features/import/ImportPage'))
+const StudyPage = lazy(() => import('@/features/study/StudyPage'))
 
 function Loading() {
   return (
@@ -47,6 +48,7 @@ export const router = createBrowserRouter([
           { path: '/pastas/:folderId', element: <Lazy><FolderPage /></Lazy> },
           { path: '/pastas/:folderId/perguntas/nova', element: <Lazy><CardFormPage /></Lazy> },
           { path: '/pastas/:folderId/perguntas/:cardId/editar', element: <Lazy><CardFormPage /></Lazy> },
+          { path: '/pastas/:folderId/estudar', element: <Lazy><StudyPage /></Lazy> },
           { path: '/pastas/:folderId/importar', element: <Lazy><ImportPage /></Lazy> },
           { path: '/configuracoes', element: <Lazy><SettingsPage /></Lazy> },
         ],

@@ -91,3 +91,19 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Animação suave ao revelar o gabarito (neutralizada por prefers-reduced-motion acima). */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.reveal {
+  animation: reveal 0.25s ease-out both;
+}
