@@ -12,6 +12,36 @@ import { SubjectsPanel } from '@/features/folders/SubjectsPanel'
 import { keys, useCards, useFolder, useSubjects } from '@/features/folders/queries'
 import { canCreateCards, canManageFolder, canManageSubjects } from '@/domain/permissions'
 
+function StudyButton({
+  folderId,
+  subjectId,
+  subjectName,
+  count,
+}: {
+  folderId: string
+  subjectId: string | null
+  subjectName: string | null
+  count: number
+}) {
+  const label = subjectName ? `Estudar "${subjectName}"` : 'Estudar pasta'
+  if (count === 0) {
+    return (
+      <Button size="lg" className="w-full" disabled>
+        <Play aria-hidden="true" />
+        {label}
+      </Button>
+    )
+  }
+  return (
+    <Button size="lg" className="w-full" asChild>
+      <Link to={`/pastas/${folderId}/estudar${subjectId ? `?assunto=${subjectId}` : ''}`}>
+        <Play aria-hidden="true" />
+        {label} ({count})
+      </Link>
+    </Button>
+  )
+}
+
 export default function FolderPage() {
   const { folderId = '' } = useParams()
   const { user } = useAuth()
@@ -95,11 +125,12 @@ export default function FolderPage() {
         ) : null}
       </div>
 
-      {/* A sessão de estudo entra na Fase 3. */}
-      <Button size="lg" className="w-full" disabled title="Disponível em breve">
-        <Play aria-hidden="true" />
-        Estudar
-      </Button>
+      <StudyButton
+        folderId={folderId}
+        subjectId={selectedId}
+        subjectName={subjectList.find((s) => s.id === selectedId)?.name ?? null}
+        count={selectedId ? (countBySubject.get(selectedId) ?? 0) : cardList.length}
+      />
 
       {subjects.isError ? <p role="alert" className="text-sm text-destructive">{subjects.error.message}</p> : null}
       <SubjectsPanel
