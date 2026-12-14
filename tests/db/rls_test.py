@@ -123,9 +123,66 @@ print('OK   atomicidade: nada foi gravado', before, after)
 r = as_user(A, "select count(*) from cards where author_id=%s and prompt='Q'", (G,)); assert r[0][0]==1
 print('OK   autor da importação = quem importou')
 
+# ---------- revisões e progresso (Fase 4) ----------
+import uuid, datetime as dt
+T0 = dt.datetime(2026, 1, 1, 12, 0, tzinfo=dt.timezone.utc)
+rec = "select record_review(%s::uuid, %s::uuid, %s, %s, %s::timestamptz, %s)"
+def prog(u, card):
+    r = as_user(u, "select due_at, suspended from card_progress where card_id=%s", (card,))
+    return r[0] if r else None
+
+r1 = str(uuid.uuid4())
+as_user(N, rec, (r1, C_A, 'wrong', None, T0.isoformat(), 'short'), label='convidado SEM criação pode estudar e registrar')
+d, susp = prog(N, C_A)
+assert d == T0 + dt.timedelta(minutes=3) and susp is False, (d, susp)
+print('OK   curto prazo: due_at = resposta + 3 min')
+as_user(N, rec, (r1, C_A, 'correct', 'x', (T0 + dt.timedelta(hours=1)).isoformat(), 'none'), label='reenvio com mesmo id é ignorado')
+d, susp = prog(N, C_A); assert d == T0 + dt.timedelta(minutes=3) and susp is False
+r = as_user(N, "select count(*) from reviews where card_id=%s", (C_A,)); assert r[0][0]==1
+print('OK   idempotência: 1 review, progresso intocado')
+
+T1 = T0 + dt.timedelta(minutes=10)
+as_user(N, rec, (str(uuid.uuid4()), C_A, 'correct', None, T1.isoformat(), 'long'), label='longo prazo')
+d, susp = prog(N, C_A); assert d == T1 and susp is False
+print('OK   longo prazo: vence na hora da resposta')
+as_user(N, rec, (str(uuid.uuid4()), C_A, 'wrong', None, (T0 - dt.timedelta(minutes=5)).isoformat(), 'none'), label='resposta mais antiga entra no histórico')
+d, susp = prog(N, C_A); assert d == T1 and susp is False
+print('OK   resposta mais antiga NÃO sobrescreve o progresso (última vence)')
+r = as_user(N, "select count(*) from reviews where card_id=%s", (C_A,)); assert r[0][0]==3
+as_user(N, rec, (str(uuid.uuid4()), C_A, 'partial', 'texto', (T1 + dt.timedelta(minutes=1)).isoformat(), 'none'), label='não revisar')
+d, susp = prog(N, C_A); assert susp is True
+print('OK   não revisar: suspended = true')
+
+# isolamento entre usuários
+as_user(G, rec, (str(uuid.uuid4()), C_A, 'correct', None, T0.isoformat(), 'long'), label='outro membro registra o próprio progresso')
+r = as_user(G, "select count(*) from card_progress", ); assert r[0][0]==1
+r = as_user(N, "select count(*) from card_progress", ); assert r[0][0]==1
+r = as_user(A, "select count(*) from card_progress", ); assert r[0][0]==0
+r = as_user(G, "select count(*) from reviews where user_id=%s", (N,)); assert r[0][0]==0
+print('OK   progresso de um usuário é invisível para os outros (inclusive o dono)')
+cnt2 = lambda u, sql, p: as_user(u, "with u as ("+sql+" returning 1) select count(*) from u", p)[0][0]
+assert cnt2(G, "update card_progress set suspended=true where user_id=%s", (N,))==0
+print('OK   não altera progresso alheio')
+assert cnt2(N, "update card_progress set suspended=false, due_at=now() where card_id=%s", (C_A,))==1
+d, susp = prog(N, C_A); assert susp is False
+print('OK   restaurar para a revisão (update do próprio progresso)')
+
+# bloqueios
+as_user(X, rec, (str(uuid.uuid4()), C_A, 'correct', None, T0.isoformat(), 'long'), expect_error='review_forbidden', label='estranho NÃO registra revisão')
+as_user(X, "insert into reviews values (%s,%s,%s,'correct',null,now())", (str(uuid.uuid4()), X, C_A), expect_error='row-level security', label='estranho NÃO insere review direto')
+as_user(G, "insert into reviews values (%s,%s,%s,'correct',null,now())", (str(uuid.uuid4()), N, C_A), expect_error='row-level security', label='não insere review em nome de outro')
+as_user(X, "insert into card_progress values (%s,%s,now(),false,now())", (X, C_A), expect_error='row-level security', label='estranho NÃO cria progresso direto')
+as_user(G, rec, (str(uuid.uuid4()), C_A, 'ok', None, T0.isoformat(), 'long'), expect_error='review_invalid_result', label='resultado inválido')
+as_user(G, rec, (str(uuid.uuid4()), C_A, 'correct', None, T0.isoformat(), 'amanha'), expect_error='review_invalid_schedule', label='agendamento inválido')
+as_user(G, rec, (str(uuid.uuid4()), C_A, 'correct', None, (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=3)).isoformat(), 'long'), expect_error='review_invalid_date', label='data no futuro')
+as_user(G, "delete from reviews", expect_error='permission denied', label='histórico não pode ser apagado pelo cliente')
+
 # cascata
 cur.execute("delete from folders where id=%s", (F,))
 cur.execute("select (select count(*) from cards),(select count(*) from subjects where folder_id=%s),(select count(*) from folder_members where folder_id=%s)", (F,F))
 print('cascata:', cur.fetchone())
+cur.execute('select (select count(*) from reviews),(select count(*) from card_progress)')
+assert cur.fetchone()==(0,0), 'reviews/progress deveriam cascatear'
+print('OK   cascata apaga reviews e progresso')
 print('\nFALHAS:' if fails else '\nTODOS OS TESTES PASSARAM'); [print(' ',f) for f in fails]
 sys.exit(1 if fails else 0)
