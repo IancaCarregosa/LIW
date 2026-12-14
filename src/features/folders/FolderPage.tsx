@@ -9,36 +9,51 @@ import { useAuth } from '@/features/auth/auth-context'
 import { CardsPanel } from '@/features/folders/CardsPanel'
 import { FolderFormDialog } from '@/features/folders/FolderFormDialog'
 import { SubjectsPanel } from '@/features/folders/SubjectsPanel'
-import { keys, useCards, useFolder, useSubjects } from '@/features/folders/queries'
+import { keys, useCards, useFolder, useProgress, useSubjects } from '@/features/folders/queries'
+import { selectReviewCards } from '@/domain/scheduler'
 import { canCreateCards, canManageFolder, canManageSubjects } from '@/domain/permissions'
 
-function StudyButton({
+function StudyButtons({
   folderId,
   subjectId,
   subjectName,
-  count,
+  total,
+  reviewCount,
 }: {
   folderId: string
   subjectId: string | null
   subjectName: string | null
-  count: number
+  total: number
+  /** null enquanto o progresso carrega. */
+  reviewCount: number | null
 }) {
-  const label = subjectName ? `Estudar "${subjectName}"` : 'Estudar pasta'
-  if (count === 0) {
-    return (
-      <Button size="lg" className="w-full" disabled>
-        <Play aria-hidden="true" />
-        {label}
-      </Button>
-    )
-  }
+  const scope = subjectName ? `"${subjectName}"` : 'a pasta'
+  const query = subjectId ? `&assunto=${subjectId}` : ''
   return (
-    <Button size="lg" className="w-full" asChild>
-      <Link to={`/pastas/${folderId}/estudar${subjectId ? `?assunto=${subjectId}` : ''}`}>
-        <Play aria-hidden="true" />
-        {label} ({count})
-      </Link>
-    </Button>
+    <div className="grid gap-2 sm:grid-cols-2">
+      {reviewCount === null || reviewCount === 0 ? (
+        <Button size="lg" disabled>
+          <Play aria-hidden="true" />
+          {reviewCount === null ? 'Revisar…' : 'Nenhuma revisão pendente'}
+        </Button>
+      ) : (
+        <Button size="lg" asChild>
+          <Link to={`/pastas/${folderId}/estudar?modo=revisao${query}`}>
+            <Play aria-hidden="true" />
+            Revisar ({reviewCount})
+          </Link>
+        </Button>
+      )}
+      {total === 0 ? (
+        <Button size="lg" variant="outline" disabled>
+          Estudo livre
+        </Button>
+      ) : (
+        <Button size="lg" variant="outline" asChild title={`Todas as perguntas d${scope === 'a pasta' ? 'a pasta' : 'o assunto'}, sem alterar o agendamento`}>
+          <Link to={`/pastas/${folderId}/estudar?modo=livre${query}`}>Estudo livre ({total})</Link>
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -55,6 +70,7 @@ export default function FolderPage() {
   const folder = useFolder(folderId, userId)
   const subjects = useSubjects(folderId)
   const cards = useCards(folderId)
+  const progress = useProgress()
 
   const remove = useMutation({
     mutationFn: () => foldersRepository.remove(folderId),
@@ -91,6 +107,9 @@ export default function FolderPage() {
   const requested = searchParams.get('assunto')
   const selectedId = requested && subjectList.some((s) => s.id === requested) ? requested : null
 
+  const scopedCards = selectedId ? cardList.filter((c) => c.subjectId === selectedId) : cardList
+  const suspendedIds = new Set((progress.data ?? []).filter((p) => p.suspended).map((p) => p.cardId))
+
   const countBySubject = new Map<string, number>()
   for (const c of cardList) countBySubject.set(c.subjectId, (countBySubject.get(c.subjectId) ?? 0) + 1)
 
@@ -125,11 +144,12 @@ export default function FolderPage() {
         ) : null}
       </div>
 
-      <StudyButton
+      <StudyButtons
         folderId={folderId}
         subjectId={selectedId}
-        subjectName={subjectList.find((s) => s.id === selectedId)?.name ?? null}
-        count={selectedId ? (countBySubject.get(selectedId) ?? 0) : cardList.length}
+        subjectName={subjectList.find((x) => x.id === selectedId)?.name ?? null}
+        total={scopedCards.length}
+        reviewCount={progress.data ? selectReviewCards(scopedCards, progress.data, Date.now()).length : null}
       />
 
       {subjects.isError ? <p role="alert" className="text-sm text-destructive">{subjects.error.message}</p> : null}
@@ -152,6 +172,7 @@ export default function FolderPage() {
         role={role}
         userId={userId}
         canCreate={canCreateCards(role)}
+        suspendedIds={suspendedIds}
       />
 
       <FolderFormDialog open={editing} onOpenChange={setEditing} folder={data} />

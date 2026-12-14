@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { FileUp, Pencil, Plus, Trash2 } from 'lucide-react'
+import { FileUp, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { cardsRepository } from '@/data/repositories/cards'
+import { reviewsRepository } from '@/data/repositories/reviews'
 import { keys } from '@/features/folders/queries'
 import { canEditCard } from '@/domain/permissions'
 import { CARD_TYPE_LABELS, type Card, type FolderRole, type Subject } from '@/domain/types'
@@ -17,9 +18,11 @@ type Props = {
   role: FolderRole
   userId: string
   canCreate: boolean
+  /** Perguntas que o usuário marcou como "não revisar". */
+  suspendedIds: Set<string>
 }
 
-export function CardsPanel({ folderId, cards, subjects, selectedSubjectId, role, userId, canCreate }: Props) {
+export function CardsPanel({ folderId, cards, subjects, selectedSubjectId, role, userId, canCreate, suspendedIds }: Props) {
   const queryClient = useQueryClient()
   const [toDelete, setToDelete] = useState<Card | null>(null)
   const subjectName = new Map(subjects.map((s) => [s.id, s.name]))
@@ -32,6 +35,11 @@ export function CardsPanel({ folderId, cards, subjects, selectedSubjectId, role,
       setToDelete(null)
       await queryClient.invalidateQueries({ queryKey: keys.cards(folderId) })
     },
+  })
+
+  const restore = useMutation({
+    mutationFn: (cardId: string) => reviewsRepository.restore(cardId, userId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.progress }),
   })
 
   return (
@@ -73,6 +81,20 @@ export function CardsPanel({ folderId, cards, subjects, selectedSubjectId, role,
                     {CARD_TYPE_LABELS[card.type]} · {subjectName.get(card.subjectId) ?? 'Sem assunto'}
                   </p>
                   <p className="mt-1 line-clamp-2 break-words">{card.prompt}</p>
+                  {suspendedIds.has(card.id) ? (
+                    <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <span className="rounded-full border px-2 py-0.5">Fora da revisão</span>
+                      <button
+                        type="button"
+                        disabled={restore.isPending}
+                        onClick={() => restore.mutate(card.id)}
+                        className="inline-flex items-center gap-1 underline-offset-4 hover:underline"
+                      >
+                        <RotateCcw className="size-3" aria-hidden="true" />
+                        Voltar para a revisão
+                      </button>
+                    </p>
+                  ) : null}
                 </div>
                 {editable ? (
                   <div className="flex shrink-0">
@@ -91,6 +113,12 @@ export function CardsPanel({ folderId, cards, subjects, selectedSubjectId, role,
           })}
         </ul>
       )}
+
+      {restore.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {restore.error.message}
+        </p>
+      ) : null}
 
       <ConfirmDialog
         open={toDelete !== null}
