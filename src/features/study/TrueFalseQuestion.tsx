@@ -5,7 +5,7 @@ import { Explanation, QuestionPrompt, ResultBanner } from '@/features/study/feed
 import type { QuestionProps } from '@/features/study/answer-types'
 import { cn } from '@/lib/utils'
 
-export function TrueFalseQuestion({ card, onDone }: QuestionProps<'true_false'>) {
+export function TrueFalseQuestion({ card, onAnswered }: QuestionProps<'true_false'>) {
   const [selected, setSelected] = useState<boolean | null>(null)
   const result = selected === null ? null : gradeTrueFalse(card.answer.correct, selected)
 
@@ -25,7 +25,10 @@ export function TrueFalseQuestion({ card, onDone }: QuestionProps<'true_false'>)
               variant="outline"
               disabled={answered}
               aria-pressed={selected === value}
-              onClick={() => setSelected(value)}
+              onClick={() => {
+                setSelected(value)
+                onAnswered({ result: gradeTrueFalse(card.answer.correct, value), typedAnswer: null })
+              }}
               className={cn(
                 'h-16 text-lg disabled:opacity-100',
                 answered && isCorrect && 'border-emerald-600 bg-emerald-600/10',
@@ -44,9 +47,6 @@ export function TrueFalseQuestion({ card, onDone }: QuestionProps<'true_false'>)
         <div className="grid gap-3">
           <ResultBanner result={result} />
           <Explanation text={card.explanation} />
-          <Button size="lg" autoFocus onClick={() => onDone({ result, typedAnswer: null })}>
-            Próxima
-          </Button>
         </div>
       ) : null}
     </div>

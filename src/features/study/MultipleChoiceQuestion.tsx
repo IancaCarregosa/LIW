@@ -6,7 +6,7 @@ import { Explanation, QuestionPrompt, ResultBanner } from '@/features/study/feed
 import type { QuestionProps } from '@/features/study/answer-types'
 import { cn } from '@/lib/utils'
 
-export function MultipleChoiceQuestion({ card, onDone }: QuestionProps<'multiple_choice'>) {
+export function MultipleChoiceQuestion({ card, onAnswered }: QuestionProps<'multiple_choice'>) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [submitted, setSubmitted] = useState(false)
   const options = card.answer.options
@@ -69,16 +69,20 @@ export function MultipleChoiceQuestion({ card, onDone }: QuestionProps<'multiple
       </fieldset>
 
       {!submitted ? (
-        <Button size="lg" disabled={selected.size === 0} onClick={() => setSubmitted(true)}>
+        <Button
+          size="lg"
+          disabled={selected.size === 0}
+          onClick={() => {
+            setSubmitted(true)
+            onAnswered({ result: gradeMultipleChoice(options, selected), typedAnswer: null })
+          }}
+        >
           Confirmar
         </Button>
       ) : result ? (
         <div className="grid gap-3">
           <ResultBanner result={result} />
           <Explanation text={card.explanation} />
-          <Button size="lg" autoFocus onClick={() => onDone({ result, typedAnswer: null })}>
-            Próxima
-          </Button>
         </div>
       ) : null}
     </div>
