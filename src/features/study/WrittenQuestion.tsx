@@ -39,9 +39,10 @@ const SELF_EVAL: { result: Result; icon: typeof Check }[] = [
   { result: 'wrong', icon: X },
 ]
 
-export function WrittenQuestion({ card, onDone }: QuestionProps<'written'>) {
+export function WrittenQuestion({ card, onAnswered }: QuestionProps<'written'>) {
   const [typed, setTyped] = useState('')
   const [revealed, setRevealed] = useState(false)
+  const [chosen, setChosen] = useState<Result | null>(null)
   const diff = useMemo(() => (revealed ? diffWords(card.answer.text, typed) : null), [revealed, card.answer.text, typed])
 
   return (
@@ -121,9 +122,13 @@ export function WrittenQuestion({ card, onDone }: QuestionProps<'written'>) {
                 <Button
                   key={result}
                   type="button"
-                  variant="outline"
+                  variant={chosen === result ? 'default' : 'outline'}
+                  aria-pressed={chosen === result}
                   className="h-16 flex-col gap-1 text-base"
-                  onClick={() => onDone({ result, typedAnswer: typed })}
+                  onClick={() => {
+                    setChosen(result)
+                    onAnswered({ result, typedAnswer: typed })
+                  }}
                 >
                   <Icon className="size-5" aria-hidden="true" />
                   {RESULT_LABELS[result]}
