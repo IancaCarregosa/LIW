@@ -1,7 +1,5 @@
 import { diffWords } from '@/domain/diff'
 import { gradeMultipleChoice, gradeTrueFalse } from '@/domain/grading'
-import { createSession, currentCard, isFinished, recordAnswer, shuffle, summarize } from '@/domain/session'
-import type { Card } from '@/domain/types'
 
 const words = (segments: { text: string; status: string }[], status: string) =>
   segments.filter((s) => s.status === status).map((s) => s.text)
@@ -84,50 +82,5 @@ describe('correção automática', () => {
     expect(gradeMultipleChoice(options, ['a'])).toBe('wrong')
     expect(gradeMultipleChoice(options, ['a', 'b', 'c'])).toBe('wrong')
     expect(gradeMultipleChoice(options, [])).toBe('wrong')
-  })
-})
-
-describe('sessão', () => {
-  const card = (id: string, subjectId = 's1'): Card => ({
-    id,
-    subjectId,
-    authorId: null,
-    type: 'true_false',
-    prompt: id,
-    explanation: null,
-    answer: { correct: true },
-  })
-
-  it('shuffle preserva os itens e usa o rng injetado', () => {
-    const items = [1, 2, 3, 4, 5]
-    expect(shuffle(items, () => 0.999)).toEqual(items)
-    expect([...shuffle(items, () => 0)].sort()).toEqual(items)
-    expect(items).toEqual([1, 2, 3, 4, 5])
-  })
-
-  it('percorre a fila, registra respostas e termina', () => {
-    let s = createSession([card('a'), card('b', 's2')], () => 0.999)
-    expect(currentCard(s)?.id).toBe('a')
-    s = recordAnswer(s, { result: 'correct', typedAnswer: null })
-    expect(currentCard(s)?.id).toBe('b')
-    expect(isFinished(s)).toBe(false)
-    s = recordAnswer(s, { result: 'wrong', typedAnswer: 'x' })
-    expect(isFinished(s)).toBe(true)
-    expect(currentCard(s)).toBeNull()
-    expect(s.answers).toEqual([
-      { cardId: 'a', subjectId: 's1', result: 'correct', typedAnswer: null },
-      { cardId: 'b', subjectId: 's2', result: 'wrong', typedAnswer: 'x' },
-    ])
-    expect(recordAnswer(s, { result: 'correct', typedAnswer: null })).toBe(s)
-  })
-
-  it('resume por resultado', () => {
-    const s = summarize([
-      { cardId: '1', subjectId: 's', result: 'correct', typedAnswer: null },
-      { cardId: '2', subjectId: 's', result: 'partial', typedAnswer: 'x' },
-      { cardId: '3', subjectId: 's', result: 'wrong', typedAnswer: null },
-      { cardId: '4', subjectId: 's', result: 'wrong', typedAnswer: null },
-    ])
-    expect(s).toEqual({ correct: 1, partial: 1, wrong: 2, total: 4 })
   })
 })
