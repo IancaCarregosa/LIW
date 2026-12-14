@@ -1,17 +1,32 @@
 import { supabase } from '@/data/supabase'
 import { RepositoryError, toRepositoryError } from '@/data/errors'
-import { CARD_COLUMNS, mapCard } from '@/data/mappers'
+import { CARD_COLUMNS, mapCard, mapCardRef } from '@/data/mappers'
+import { fetchAll } from '@/data/paginate'
 import type { Card, CardContent } from '@/domain/types'
 
 export const cardsRepository = {
   async listByFolder(folderId: string): Promise<Card[]> {
-    const { data, error } = await supabase
-      .from('cards')
-      .select(`${CARD_COLUMNS}, subjects!inner(folder_id)`)
-      .eq('subjects.folder_id', folderId)
-      .order('created_at', { ascending: false })
-    if (error) throw toRepositoryError(error, 'Não foi possível carregar as perguntas.')
-    return (data ?? []).map(mapCard)
+    const rows = await fetchAll(
+      (from, to) =>
+        supabase
+          .from('cards')
+          .select(`${CARD_COLUMNS}, subjects!inner(folder_id)`)
+          .eq('subjects.folder_id', folderId)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to),
+      'Não foi possível carregar as perguntas.',
+    )
+    return rows.map(mapCard)
+  },
+
+  /** Referências leves (id + pasta) de todas as perguntas acessíveis, para contagens. */
+  async listRefs(): Promise<{ cardId: string; folderId: string }[]> {
+    const rows = await fetchAll(
+      (from, to) => supabase.from('cards').select('id, subjects!inner(folder_id)').order('id').range(from, to),
+      'Não foi possível carregar as perguntas.',
+    )
+    return rows.map(mapCardRef)
   },
 
   async get(cardId: string): Promise<Card | null> {
