@@ -5,13 +5,19 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/auth-context'
 import { FolderCard } from '@/features/folders/FolderCard'
 import { FolderFormDialog } from '@/features/folders/FolderFormDialog'
-import { useFolders } from '@/features/folders/queries'
+import { countReviewByFolder } from '@/domain/scheduler'
+import { useCardRefs, useFolders, useProgress } from '@/features/folders/queries'
 
 export default function HomePage() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const folders = useFolders()
+  const refs = useCardRefs()
+  const progress = useProgress()
+  const counts =
+    refs.data && progress.data ? countReviewByFolder(refs.data, progress.data, Date.now()) : null
+  const totalReviews = counts ? [...counts.values()].reduce((a, b) => a + b, 0) : null
 
   const all = folders.data ?? []
   const mine = all.filter((f) => f.ownerId === user?.id)
@@ -20,7 +26,16 @@ export default function HomePage() {
   return (
     <section className="space-y-6 pt-4">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Pastas</h1>
+        <div>
+          <h1 className="text-2xl font-semibold">Pastas</h1>
+          {totalReviews !== null ? (
+            <p className="text-sm text-muted-foreground">
+              {totalReviews === 0
+                ? 'Nenhuma revisão pendente hoje'
+                : `${totalReviews} ${totalReviews === 1 ? 'revisão pendente' : 'revisões pendentes'} hoje`}
+            </p>
+          ) : null}
+        </div>
         <Button onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" />
           Nova pasta
@@ -49,7 +64,7 @@ export default function HomePage() {
           <h2 className="text-sm font-medium text-muted-foreground">Minhas pastas</h2>
           <div className="grid gap-2 sm:grid-cols-2">
             {mine.map((f) => (
-              <FolderCard key={f.id} folder={f} />
+              <FolderCard key={f.id} folder={f} reviewCount={counts?.get(f.id)} />
             ))}
           </div>
         </div>
@@ -60,7 +75,7 @@ export default function HomePage() {
           <h2 className="text-sm font-medium text-muted-foreground">Compartilhadas comigo</h2>
           <div className="grid gap-2 sm:grid-cols-2">
             {shared.map((f) => (
-              <FolderCard key={f.id} folder={f} />
+              <FolderCard key={f.id} folder={f} reviewCount={counts?.get(f.id)} />
             ))}
           </div>
         </div>
